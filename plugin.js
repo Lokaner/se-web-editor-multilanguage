@@ -20,6 +20,7 @@
     var DEFAULT_LANG_ID = 1;
     var DEFAULT_LANG_NAME = '默认语言';
     var CONFIG_VERSION = 1;
+    var PLUGIN_VERSION = '1.2.0';
 
     function isObject(v) {
         return !!v && typeof v === 'object' && !Array.isArray(v);
@@ -137,7 +138,7 @@
 
     var systemRef = null;
     var FALLBACK_LANGUAGES = [{ id: DEFAULT_LANG_ID, name: DEFAULT_LANG_NAME }];
-    /* 生效中的语言：只在主循环调用 update() 时切换，避免每取一次文本就读一次变量 */
+    /* 生效中的语言缓存：每次取文本/查询前都会对照语言变量同步，update() 只是可选的即时同步入口 */
     var activeIndex = 0;
     var activeLanguage = FALLBACK_LANGUAGES[0];
 
@@ -170,8 +171,8 @@
         if (idx < 0 || idx >= languages.length) return 0;
         return idx;
     }
-    /** 主循环同步：语言变量指向新语言时切换当前语言；返回是否发生了变化 */
-    function updateRuntimeLanguage() {
+    /** 按语言变量的当前值计算并应用生效语言；返回是否发生了变化 */
+    function syncRuntimeLanguage() {
         var raw = runtimeRaw();
         var languages = runtimeLanguages(raw);
         var idx = resolveRuntimeIndex(raw, languages);
@@ -181,10 +182,16 @@
             activeLanguage.name !== target.name;
         activeIndex = idx;
         activeLanguage = target;
+        return changed;
+    }
+    /** 主循环同步：语言变量指向新语言时切换当前语言；返回是否发生了变化 */
+    function updateRuntimeLanguage() {
+        var changed = syncRuntimeLanguage();
         ensureDebugPanel();
         return changed;
     }
     var lang = {
+        VERSION: PLUGIN_VERSION,
         CONFIG_KEY: CONFIG_KEY,
         DEFAULT_LANGUAGE_ID: DEFAULT_LANG_ID,
         UI_TEXTS: UI_TEXT_CATALOG.slice(),
@@ -213,20 +220,26 @@
 
         /** 当前已生效语言在语言列表中的下标：0 = 默认语言 */
         currentIndex: function () {
+            syncRuntimeLanguage();
             return activeIndex;
         },
 
         currentId: function () {
+            syncRuntimeLanguage();
             return activeLanguage ? activeLanguage.id : DEFAULT_LANG_ID;
         },
 
         currentLanguage: function () {
+            syncRuntimeLanguage();
             return activeLanguage || FALLBACK_LANGUAGES[0];
         },
 
         /** 取当前语言下的文本；没有译文回退默认（原文） */
         t: function (value) {
             if (!systemRef) return value;
+            /* 不依赖宿主一定在变量变化时调用 update()：
+               每次取文本前对照语言变量，变量一变，下一次绘制/文本读取就切到新语言。 */
+            syncRuntimeLanguage();
             var raw = runtimeRaw();
             if (!raw || activeIndex === 0) return value;
             var entries = raw && isObject(raw.entries) ? raw.entries : null;
@@ -363,6 +376,9 @@
     if (!P || typeof P.createApi !== 'function') return;
 
     var api = P.createApi('multilanguage');
+    /* createApi 之后本插件才被标记为 loaded；此时补装一次调试面板扩展，
+       即使宿主从不调用 setSystem()/update()，打开试玩调试面板也能看到当前语言。 */
+    ensureDebugPanel();
     var doc = root.document || null;
     var handles = [];
     var editorSystem = null;
@@ -653,7 +669,7 @@
         var overlay = el('div', { class: 'ml-overlay' });
         var modal = el('div', { class: 'ml-modal', role: 'dialog', 'aria-modal': 'true' });
         modal.appendChild(el('div', { class: 'ml-head' }, [
-            el('h2', { text: '多语言' }),
+            el('h2', { text: '多语言 v' + PLUGIN_VERSION }),
             (function () {
                 var x = el('button', { type: 'button', class: 'ml-close', text: '×', title: '关闭' });
                 x.addEventListener('click', closeManager);

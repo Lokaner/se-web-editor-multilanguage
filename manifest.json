@@ -1,6 +1,8 @@
 {
     "id": "multilanguage",
     "name": "多语言",
+    "version": "1.2.0",
+    "description": "为游戏文字添加多语言翻译，并用一个变量实时切换语言。",
     "type": "feature",
     "entry": "plugin.js",
     "priority": 10,

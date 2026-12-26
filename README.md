@@ -5,6 +5,7 @@
 - 配置存放：`data/system.json` 的 `_i18n` 字段
 - 运行时入口：`window.SeLanguage`
 - 编辑器入口：工具栏「多语言」、字段旁「添加翻译」、`window.SeLanguageEditor`
+- 当前版本：`1.2.0`（管理器标题与 `SeLanguage.VERSION` 可查看）
 
 ## 文件
 
@@ -24,6 +25,8 @@
 ### 方式一：工作区插件（推荐）
 
 把本仓库目录复制到工作区的 `plugins/multilanguage/`，在编辑器/手机端打开该工作区后，确认插件列表中的「多语言」处于启用状态。
+
+更新插件时请把新版的整个目录重新复制到工作区的 `plugins/multilanguage/` 并刷新页面，工作区里的旧副本不会自动跟随本仓库更新。
 
 ### 方式二：手工加载
 
@@ -91,25 +94,30 @@
 ## 运行时 API
 
 ```js
-// 当前已生效语言（由主循环同步语言变量后更新）
+// 当前已生效语言（读取时自动按语言变量的当前值同步）
 SeLanguage.currentIndex();   // 语言列表下标，0 = 默认语言
 SeLanguage.currentId();      // 语言 ID
 SeLanguage.currentLanguage();// { id, name }
 
-SeLanguage.update();          // 检测语言变量并切换；主循环/变量变更时调用
 SeLanguage.t('开始');                              // 当前语言的「开始」；无译文返回原文
 SeLanguage.format('丢弃了 {name}', { name: '示例药水' }); // 模板与文本参数都翻译
 SeLanguage.translateForLang('开始', 2);            // 按指定语言 ID 取译文
 SeLanguage.config();                               // 规范化后的配置副本
+SeLanguage.update();          // 可选：立即同步语言变量；切换了语言时返回 true
 ```
 
 宿主在初始化解释器/运行期 UI 时会自动调用 `SeLanguage.setSystem(system)` 并同步一次当前语言；通常不需要手动调用。`SeLanguage` 故意不提供“切换语言”的方法——语言只由语言变量的当前值决定。
 
-当前读到的“生效语言”由 `SeLanguage.update()` 切换：主仓 `player/actor/SeEvent.js` 会在每一帧主循环调用它（即使标题/菜单阻塞世界更新也执行），并在变量/开关发生变更时（`SeInterpreter.setVar/setSwitch/setState` 的通知链路）立即调用一次，因此语言变量一变，当前语言即刻切换。**如果宿主没有接入这两处调用**（例如单独引入本插件到旧版主仓），需要自行在变量变更后或每帧调用 `SeLanguage.update()`，否则 `t()` 不会切换到新语言。
+插件在每次 `t()` / `format()` 取文本以及读取 `currentIndex/currentId/currentLanguage` 时都会重新对照语言变量的值；变量一变，下一次文本读取或界面绘制就使用新语言，**不依赖宿主是否调用 `SeLanguage.update()`**。主仓 `player/actor/SeEvent.js` 的每帧调用与 `onFlagsChanged()` 变更通知也会调用 `SeLanguage.update()` 作为即时同步，但自定义宿主、已发布的旧播放器或精简主循环即使没有这条调用，插件也会自行切换。`SeLanguage` 故意不提供“切换语言”的方法——语言只由语言变量的当前值决定。
 
 启用插件且宿主提供试玩调试面板（`window.PlayDebug`）时，插件会包装 `PlayDebug.update()`，在面板状态区追加「当前语言」并显示语言名称与 ID；不修改宿主的 `editor/js/playdebug.js`。面板刷新时同步显示，插件禁用后自动移除。
 
 自定义运行时插件可以调用 `SeLanguage.t()` / `SeLanguage.format()`，并把显示文本的源字符串加入翻译条目（或把固定文字反馈到本插件的 `UI_TEXT_CATALOG`）。
+
+## 排查
+
+- 看不到工具栏「多语言」或试玩调试面板里的「当前语言」：先确认工作区 `plugins/multilanguage/` 已放入当前版本（管理器标题应显示 `多语言 v1.2.0`）并在插件列表启用，然后刷新页面。本插件是可选插件，默认不会被主仓的 `editor/index.html` / `mobile/index.html` 加载；管理器中的「当前语言」调试行只在该插件被 `SePlugin` 加载后安装。
+- 设了变量值但界面语言没变：确认事件里修改的是管理器「基础设置」中选中的同一条变量；`v2` 对应 `variableId = 1`，值 `1` 显示语言列表第 2 项，值 `0` 始终是默认语言。若目标语言没有对应源文本的译文（例如文本有改动、富文本标签不一致或翻译被删除），会回退默认语言原文。可在试玩调试面板查看「当前语言」显示的名称与 ID。
 
 ## 注意与当前限制
 
