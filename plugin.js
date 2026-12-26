@@ -11,6 +11,7 @@
  * 编辑器（仅当加载了 SePlugin 且宿主提供了 api.project 时）：
  *   - 工具栏“多语言”面板：语言变量、语言列表、翻译条目
  *   - window.SeLanguageEditor.makeButton() 供数据库 / 指令字段挂“添加翻译”
+ *   - 在试玩调试面板（window.PlayDebug）的状态区追加“当前语言”，不改宿主代码
  */
 (function (root) {
     'use strict';
@@ -180,6 +181,7 @@
             activeLanguage.name !== target.name;
         activeIndex = idx;
         activeLanguage = target;
+        ensureDebugPanel();
         return changed;
     }
     var lang = {
@@ -259,6 +261,100 @@
         }
     };
     root.SeLanguage = lang;
+
+    /* =====================================================================
+     * 试玩调试面板扩展（不改宿主 playdebug.js，由插件包装 PlayDebug.update）
+     * ===================================================================== */
+
+    var DEBUG_WRAP_FLAG = '__seLanguageDebugWrapped';
+    var debugLanguageRow = null;
+
+    function debugPluginLoaded() {
+        var P = root.SePlugin;
+        if (!P || typeof P.isPluginLoaded !== 'function') return true;
+        try { return !!P.isPluginLoaded('multilanguage'); } catch (e) { return true; }
+    }
+
+    function debugRowText() {
+        var L = root.SeLanguage;
+        if (!L || typeof L.currentLanguage !== 'function') return '当前语言 未启用';
+        try {
+            var current = L.currentLanguage();
+            if (!current) return '当前语言 默认语言（ID 1）';
+            return '当前语言 ' + (current.name || ('语言 ' + current.id)) + '（ID ' + current.id + '）';
+        } catch (e) {
+            return '当前语言 读取失败';
+        }
+    }
+
+    function findDebugNode(node, className) {
+        if (!node) return null;
+        if (node.className && (' ' + node.className + ' ').indexOf(' ' + className + ' ') >= 0) return node;
+        var children = node.children || [];
+        for (var i = 0; i < children.length; i++) {
+            var found = findDebugNode(children[i], className);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function removeDebugLanguageRow() {
+        if (!debugLanguageRow) return;
+        try {
+            if (debugLanguageRow.parentNode) debugLanguageRow.parentNode.removeChild(debugLanguageRow);
+        } catch (e) { /* ignore */ }
+        debugLanguageRow = null;
+    }
+
+    function injectDebugLanguageRow() {
+        var dom = root.document;
+        var PD = root.PlayDebug;
+        if (!dom || !PD || typeof PD.isOpen === 'function' && !PD.isOpen()) return false;
+        var host = typeof dom.getElementById === 'function' ? dom.getElementById('playDebug') : null;
+        if (!host) return false;
+        var body = findDebugNode(host, 'pdebug-body');
+        var statusBody = body ? findDebugNode(body, 'pdebug-sec-body') : null;
+        if (!statusBody || !dom.createElement) return false;
+        var text = debugRowText();
+        if (debugLanguageRow && debugLanguageRow.parentNode === statusBody) {
+            debugLanguageRow.textContent = text;
+            return true;
+        }
+        var row = dom.createElement('div');
+        row.className = 'pdebug-row';
+        row.textContent = text;
+        var afterFps = statusBody.firstChild ? statusBody.firstChild.nextSibling : null;
+        statusBody.insertBefore(row, afterFps);
+        debugLanguageRow = row;
+        return true;
+    }
+
+    function ensureDebugPanel() {
+        if (!debugPluginLoaded()) return false;
+        var PD = root.PlayDebug;
+        if (!PD || typeof PD.update !== 'function') return false;
+        var current = PD.update;
+        if (current[DEBUG_WRAP_FLAG]) return true;
+        var original = current;
+        function wrappedPlayDebugUpdate() {
+            if (!debugPluginLoaded()) {
+                if (root.PlayDebug && root.PlayDebug.update === wrappedPlayDebugUpdate) {
+                    root.PlayDebug.update = original;
+                }
+                removeDebugLanguageRow();
+                return original.apply(this, arguments);
+            }
+            var result = original.apply(this, arguments);
+            try { injectDebugLanguageRow(); } catch (e) { /* 调试面板扩展失败不影响试玩 */ }
+            return result;
+        }
+        wrappedPlayDebugUpdate[DEBUG_WRAP_FLAG] = true;
+        wrappedPlayDebugUpdate.__seLanguageDebugOriginal = original;
+        PD.update = wrappedPlayDebugUpdate;
+        return true;
+    }
+
+    if (root.PlayDebug) ensureDebugPanel();
 
     /* =====================================================================
      * 编辑器部分（无 SePlugin 时到此为止）

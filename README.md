@@ -107,6 +107,8 @@ SeLanguage.config();                               // 规范化后的配置副�
 
 当前读到的“生效语言”由 `SeLanguage.update()` 切换：主仓 `player/actor/SeEvent.js` 会在每一帧主循环调用它（即使标题/菜单阻塞世界更新也执行），并在变量/开关发生变更时（`SeInterpreter.setVar/setSwitch/setState` 的通知链路）立即调用一次，因此语言变量一变，当前语言即刻切换。**如果宿主没有接入这两处调用**（例如单独引入本插件到旧版主仓），需要自行在变量变更后或每帧调用 `SeLanguage.update()`，否则 `t()` 不会切换到新语言。
 
+启用插件且宿主提供试玩调试面板（`window.PlayDebug`）时，插件会包装 `PlayDebug.update()`，在面板状态区追加「当前语言」并显示语言名称与 ID；不修改宿主的 `editor/js/playdebug.js`。面板刷新时同步显示，插件禁用后自动移除。
+
 自定义运行时插件可以调用 `SeLanguage.t()` / `SeLanguage.format()`，并把显示文本的源字符串加入翻译条目（或把固定文字反馈到本插件的 `UI_TEXT_CATALOG`）。
 
 ## 注意与当前限制
