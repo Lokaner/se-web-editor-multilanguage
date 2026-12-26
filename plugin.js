@@ -579,12 +579,12 @@
         varSel.appendChild(el('option', { value: '-1', text: '未指定（始终使用默认语言）' }));
         var foundCurrent = cfg.variableId === -1;
         for (var vi = 0; vi < vars.length; vi++) {
-            var label = '#' + vi + ' ' + (typeof vars[vi] === 'string' && vars[vi] ? vars[vi] : ('变量 ' + vi));
+            var label = 'v' + (vi + 1) + ' ' + (typeof vars[vi] === 'string' && vars[vi] ? vars[vi] : ('变量 ' + vi));
             if (vi === cfg.variableId) foundCurrent = true;
             varSel.appendChild(el('option', { value: String(vi), text: label }));
         }
         if (!foundCurrent) {
-            varSel.appendChild(el('option', { value: String(cfg.variableId), text: '#' + cfg.variableId + '（变量不存在）' }));
+            varSel.appendChild(el('option', { value: String(cfg.variableId), text: 'v' + (cfg.variableId + 1) + '（变量不存在）' }));
         }
         varSel.value = String(cfg.variableId);
         varSel.addEventListener('change', function () {
@@ -601,7 +601,7 @@
             ]),
             el('div', {
                 class: 'ml-hint',
-                text: '变量值从 0 开始映射语言列表：0 = 第 1 种（默认语言，ID 1），1 = 第 2 种……超出列表或未指定时回退默认语言。游戏运行时变量一变化，界面文字会立即切换。本插件不在游戏内添加切换入口。'
+                text: '语言变量按事件指令的显示方式标为 v1、v2…（内部数组下标从 0 开始）。变量值从 0 开始映射语言列表：0 = 第 1 种（默认语言，ID 1），1 = 第 2 种……超出列表或未指定时回退默认语言。游戏运行时变量一变化，界面文字会立即切换。本插件不在游戏内添加切换入口。'
             })
         ]);
         if (cfg.variableId >= 0) {
