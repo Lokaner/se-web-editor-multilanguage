@@ -91,18 +91,21 @@
 ## 运行时 API
 
 ```js
-// 当前语言（变量变化后立即生效，不缓存）
+// 当前已生效语言（由主循环同步语言变量后更新）
 SeLanguage.currentIndex();   // 语言列表下标，0 = 默认语言
 SeLanguage.currentId();      // 语言 ID
 SeLanguage.currentLanguage();// { id, name }
 
+SeLanguage.update();          // 检测语言变量并切换；主循环/变量变更时调用
 SeLanguage.t('开始');                              // 当前语言的「开始」；无译文返回原文
 SeLanguage.format('丢弃了 {name}', { name: '示例药水' }); // 模板与文本参数都翻译
 SeLanguage.translateForLang('开始', 2);            // 按指定语言 ID 取译文
 SeLanguage.config();                               // 规范化后的配置副本
 ```
 
-宿主在初始化解释器/运行期 UI 时会自动调用 `SeLanguage.setSystem(system)`；通常不需要手动调用。`SeLanguage` 故意不提供“切换语言”的方法——语言只由语言变量的当前值决定。
+宿主在初始化解释器/运行期 UI 时会自动调用 `SeLanguage.setSystem(system)` 并同步一次当前语言；通常不需要手动调用。`SeLanguage` 故意不提供“切换语言”的方法——语言只由语言变量的当前值决定。
+
+当前读到的“生效语言”由 `SeLanguage.update()` 切换：主仓 `player/actor/SeEvent.js` 会在每一帧主循环调用它（即使标题/菜单阻塞世界更新也执行），并在变量/开关发生变更时（`SeInterpreter.setVar/setSwitch/setState` 的通知链路）立即调用一次，因此语言变量一变，当前语言即刻切换。**如果宿主没有接入这两处调用**（例如单独引入本插件到旧版主仓），需要自行在变量变更后或每帧调用 `SeLanguage.update()`，否则 `t()` 不会切换到新语言。
 
 自定义运行时插件可以调用 `SeLanguage.t()` / `SeLanguage.format()`，并把显示文本的源字符串加入翻译条目（或把固定文字反馈到本插件的 `UI_TEXT_CATALOG`）。
 

@@ -136,6 +136,9 @@
 
     var systemRef = null;
     var FALLBACK_LANGUAGES = [{ id: DEFAULT_LANG_ID, name: DEFAULT_LANG_NAME }];
+    /* 生效中的语言：只在主循环调用 update() 时切换，避免每取一次文本就读一次变量 */
+    var activeIndex = 0;
+    var activeLanguage = FALLBACK_LANGUAGES[0];
 
     // 运行时热路径：只对语言列表做轻量规范化，保证下标与 ID 一致；其余按原文读取
     function runtimeRaw() {
@@ -146,6 +149,38 @@
          * 即使 system.json 被手工编辑或被旧版本写入过。 */
         if (!raw || !Array.isArray(raw.languages) || !raw.languages.length) return FALLBACK_LANGUAGES;
         return normalizeLanguages(raw.languages);
+    }
+    /** 计算语言变量当前对应的语言下标；任何非法值都回退默认语言 0 */
+    function resolveRuntimeIndex(raw, languages) {
+        if (!raw) return 0;
+        var variableId = Number(raw.variableId);
+        if (!Number.isInteger(variableId) || variableId < 0) return 0;
+        var value = 0;
+        try {
+            if (root.SeInterpreter && typeof root.SeInterpreter.getVar === 'function') {
+                value = root.SeInterpreter.getVar(variableId);
+            }
+        } catch (e) {
+            value = 0;
+        }
+        var idx = Number(value);
+        if (!Number.isFinite(idx)) return 0;
+        idx = Math.floor(idx);
+        if (idx < 0 || idx >= languages.length) return 0;
+        return idx;
+    }
+    /** 主循环同步：语言变量指向新语言时切换当前语言；返回是否发生了变化 */
+    function updateRuntimeLanguage() {
+        var raw = runtimeRaw();
+        var languages = runtimeLanguages(raw);
+        var idx = resolveRuntimeIndex(raw, languages);
+        var target = languages[idx] || languages[0] || FALLBACK_LANGUAGES[0];
+        var changed = idx !== activeIndex ||
+            activeLanguage.id !== target.id ||
+            activeLanguage.name !== target.name;
+        activeIndex = idx;
+        activeLanguage = target;
+        return changed;
     }
     var lang = {
         CONFIG_KEY: CONFIG_KEY,
@@ -159,57 +194,42 @@
         /** 由 SeInterpreter.init(system) / SeRuntimeUI.init(system) 调用 */
         setSystem: function (system) {
             systemRef = isObject(system) ? system : null;
+            updateRuntimeLanguage();
         },
         getSystem: function () { return systemRef; },
+
+        /**
+         * 由游戏主循环在变量/开关变化检测处调用。
+         * 只有语言变量的值真正对应到另一种语言时才切换；
+         * 未指定语言变量、越界或值不变时保持原语言。
+         */
+        update: updateRuntimeLanguage,
 
         config: function () {
             return systemRef ? readConfig(systemRef) : readConfig(null);
         },
 
-        /** 语言列表下标：0 = 默认语言。由语言变量即时决定 */
+        /** 当前已生效语言在语言列表中的下标：0 = 默认语言 */
         currentIndex: function () {
-            if (!systemRef) return 0;
-            var raw = runtimeRaw();
-            var variableId = raw ? Number(raw.variableId) : -1;
-            if (!Number.isInteger(variableId) || variableId < 0) return 0;
-            var languages = runtimeLanguages(raw);
-            var value = 0;
-            try {
-                if (root.SeInterpreter && typeof root.SeInterpreter.getVar === 'function') {
-                    value = root.SeInterpreter.getVar(variableId);
-                }
-            } catch (e) {
-                value = 0;
-            }
-            var idx = Number(value);
-            if (!Number.isFinite(idx)) return 0;
-            idx = Math.floor(idx);
-            if (idx < 0 || idx >= languages.length) return 0;
-            return idx;
+            return activeIndex;
         },
 
         currentId: function () {
-            var languages = runtimeLanguages(runtimeRaw());
-            var target = languages[lang.currentIndex()] || languages[0];
-            return target ? target.id : DEFAULT_LANG_ID;
+            return activeLanguage ? activeLanguage.id : DEFAULT_LANG_ID;
         },
 
         currentLanguage: function () {
-            var languages = runtimeLanguages(runtimeRaw());
-            return languages[lang.currentIndex()] || languages[0];
+            return activeLanguage || FALLBACK_LANGUAGES[0];
         },
 
         /** 取当前语言下的文本；没有译文回退默认（原文） */
         t: function (value) {
             if (!systemRef) return value;
             var raw = runtimeRaw();
-            var idx = lang.currentIndex();
-            if (idx === 0) return value;
-            var target = runtimeLanguages(raw)[idx];
-            if (!target) return value;
+            if (!raw || activeIndex === 0) return value;
             var entries = raw && isObject(raw.entries) ? raw.entries : null;
             var entry = entries ? entries[String(value)] : null;
-            var out = entry && own(entry, String(target.id)) ? entry[String(target.id)] : '';
+            var out = entry && own(entry, String(activeLanguage.id)) ? entry[String(activeLanguage.id)] : '';
             return typeof out === 'string' && out.trim().length > 0 ? out : value;
         },
 
